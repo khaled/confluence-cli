@@ -4205,6 +4205,22 @@ describe('ConfluenceClient', () => {
       });
     });
 
+    test('normalizes relative download links for a custom API context path', () => {
+      const contextualClient = new ConfluenceClient({
+        domain: 'docs.example.com',
+        token: 'cloud-token',
+        apiPath: '/confluence/rest/api'
+      });
+      const raw = {
+        id: '301',
+        title: 'image.png',
+        _links: { download: '/download/attachments/123/image.png' }
+      };
+      const result = contextualClient.normalizeAttachment(raw);
+
+      expect(result.downloadLink).toBe('https://docs.example.com/confluence/download/attachments/123/image.png');
+    });
+
     test('normalizeAttachment should handle missing metadata gracefully', () => {
       const raw = {
         id: '102',
@@ -4241,6 +4257,25 @@ describe('ConfluenceClient', () => {
       expect(attachments[0]).toHaveProperty('fileSize', 512000);
       expect(attachments[0]).toHaveProperty('version', 2);
       expect(attachments[0]).toHaveProperty('downloadLink');
+
+      mock.restore();
+    });
+
+    test('listAttachments should use response context path when normalizing download links', async () => {
+      const mock = new MockAdapter(client.client);
+      mock.onGet('/content/123/child/attachment').reply(200, {
+        results: [
+          { id: '401', title: 'report.pdf', _links: { download: '/download/attachments/123/report.pdf' } },
+          { id: '402', title: 'image.png', _links: { download: '/wiki/download/attachments/123/image.png' } }
+        ],
+        _links: { context: '/wiki' }
+      });
+
+      const response = await client.listAttachments('123');
+      expect(response.results.map(({ downloadLink }) => downloadLink)).toEqual([
+        `https://${client.domain}/wiki/download/attachments/123/report.pdf`,
+        `https://${client.domain}/wiki/download/attachments/123/image.png`
+      ]);
 
       mock.restore();
     });
