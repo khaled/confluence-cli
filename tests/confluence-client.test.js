@@ -2063,6 +2063,34 @@ describe('ConfluenceClient', () => {
       expect(result).toContain('*italic*');
     });
 
+    test('trims styled whitespace inside bold in HTML and storage conversion', () => {
+      const html = '<ul><li><strong><span style="color: rgb(112,112,112);"> Cluster wildcard (*.example.test) </span></strong></li></ul>';
+
+      expect(client.htmlToMarkdown(html)).toBe('- **Cluster wildcard (*.example.test)**');
+      expect(client.storageToMarkdown(html)).toBe('- **Cluster wildcard (*.example.test)**');
+    });
+
+    test('trims styled whitespace inside italics in HTML and storage conversion', () => {
+      const html = '<ul><li><em><span style="color: rgb(112,112,112);"> Regional note </span></em></li></ul>';
+
+      expect(client.htmlToMarkdown(html)).toBe('- *Regional note*');
+      expect(client.storageToMarkdown(html)).toBe('- *Regional note*');
+    });
+
+    test('trims spaces inside underscore emphasis markers', () => {
+      const html = '<p>__ highlighted phrase __ and _ side note _</p>';
+
+      expect(client.htmlToMarkdown(html)).toBe('__highlighted phrase__ and _side note_');
+    });
+
+    test('keeps padded emphasis markers inside code literal', () => {
+      const inline = '<p><code>__ literal __</code> and _ side note _</p>';
+      const block = '<pre><code>__ literal __</code></pre>';
+
+      expect(client.htmlToMarkdown(inline)).toBe('`__ literal __` and _side note_');
+      expect(client.htmlToMarkdown(block)).toContain('\n__ literal __\n');
+    });
+
     test('should convert HTML lists to markdown', () => {
       const html = '<ul><li><p>Item 1</p></li><li><p>Item 2</p></li></ul>';
       const result = client.htmlToMarkdown(html);
