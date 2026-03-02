@@ -1029,7 +1029,7 @@ describe('ConfluenceClient', () => {
 
       await expect(client.readPage('123', 'markdown')).resolves.toBe(
         '[![plot\\]\\(https://attacker.example\\) \\[x.png]'
-          + '(attachments/plot\\]\\(https://attacker.example\\) \\[x.png)]'
+          + '(attachments/plot%5D%28https%3A%2F%2Fattacker.example%29%20%5Bx.png)]'
           + '(https://test.atlassian.net/spaces/ENG/pages/456/Custom)'
       );
 
@@ -2019,16 +2019,25 @@ describe('ConfluenceClient', () => {
       expect(client.storageToMarkdown(storage)).toBe('at x](https://example.com) [y');
     });
 
-    test('should preserve image attributes outside markdown link labels', () => {
+    test('encodes attachment image filenames and preserves external image URLs', () => {
       const attachment = '<ac:image><ri:attachment ri:filename="plot](draft).png" /></ac:image>';
       const external = '<ac:image><ri:url ri:value="https://images.example/x](draft).png" /></ac:image>';
 
       expect(client.storageToMarkdown(attachment)).toBe(
-        '![plot](draft).png](attachments/plot](draft).png)'
+        '![plot\\]\\(draft\\).png](attachments/plot%5D%28draft%29.png)'
       );
       expect(client.storageToMarkdown(external)).toBe(
         '![](https://images.example/x](draft).png)'
       );
+    });
+
+    test('URL-encodes spaces in attachment image and view-file links', () => {
+      const image = '<ac:image><ri:attachment ri:filename="Project Plan.png" /></ac:image>';
+      const viewFile = '<ac:structured-macro ac:name="view-file"><ac:parameter ac:name="name">'
+        + '<ri:attachment ri:filename="Project Plan.pdf" /></ac:parameter></ac:structured-macro>';
+
+      expect(client.storageToMarkdown(image)).toBe('![Project Plan.png](attachments/Project%20Plan.png)');
+      expect(client.storageToMarkdown(viewFile)).toBe('📎 [Project Plan.pdf](attachments/Project%20Plan.pdf)');
     });
 
     test('should remove ac:link tags with attributes', () => {
