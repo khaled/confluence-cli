@@ -1,7 +1,3 @@
-// listVersions pagination: servers that cap the page size and advertise
-// `_links.next`, strict forward-progress validation of that link, and the
-// legacy Server/DC offset rule. Synthetic responses only; no live purge/delete.
-
 const ConfluenceClient = require('../lib/confluence-client');
 
 function versions(from, count) {
@@ -30,7 +26,7 @@ describe('listVersions pagination', () => {
     });
   });
 
-  test('follows a capped Cloud page via _links.next start=100, then a final 25 (125 total)', async () => {
+  test('follows a capped offset page via _links.next start=100, then a final 25 (125 total)', async () => {
     client.client.get = jest.fn(async (url, { params }) => {
       if (params.start === 0) {
         return { data: { results: versions(1, 100), start: 0, limit: 100, size: 100,
@@ -149,5 +145,59 @@ describe('listVersions pagination', () => {
     expect(list.map(v => v.number)).toEqual(Array.from({ length: 102 }, (_, i) => i + 1));
     expect(list[0]).toEqual({ number: 1, when: expect.any(String), by: 'User 1', minorEdit: false, message: 'edit 1' });
     expect(list[1].minorEdit).toBe(true);
+  });
+});
+
+describe('Cloud version history', () => {
+  let client;
+  const url = 'https://cloud.example.invalid/wiki/api/v2/pages/123/versions';
+
+  beforeEach(() => {
+    client = new ConfluenceClient({
+      domain: 'cloud.example.invalid',
+      apiPath: '/wiki/rest/api',
+      forceCloud: true,
+      token: 'synthetic-token'
+    });
+  });
+
+  test('follows body and header cursors and returns versions in ascending order', async () => {
+    client.client.get = jest.fn()
+      .mockResolvedValueOnce({
+        data: {
+          results: [{ number: 3, createdAt: '2026-01-03T00:00:00Z', authorId: 'account-c', message: 'Third' }],
+          _links: { next: 'https://other.example.invalid/wiki/api/v2/pages/123/versions?cursor=second' }
+        }
+      })
+      .mockResolvedValueOnce({
+        headers: { link: '</wiki/api/v2/pages/123/versions?cursor=third>; rel="next"' },
+        data: { results: [{ number: 2, createdAt: '2026-01-02T00:00:00Z', authorId: 'account-b', minorEdit: true }] }
+      })
+      .mockResolvedValueOnce({
+        data: { results: [{ number: 1, createdAt: '2026-01-01T00:00:00Z' }] }
+      });
+
+    await expect(client.listVersions('123')).resolves.toEqual([
+      { number: 1, when: '2026-01-01T00:00:00Z', by: null, minorEdit: false, message: '' },
+      { number: 2, when: '2026-01-02T00:00:00Z', by: 'account-b', minorEdit: true, message: '' },
+      { number: 3, when: '2026-01-03T00:00:00Z', by: 'account-c', minorEdit: false, message: 'Third' }
+    ]);
+    expect(client.client.get.mock.calls).toEqual([
+      [url, { params: { limit: 100 } }],
+      [url, { params: { limit: 100, cursor: 'second' } }],
+      [url, { params: { limit: 100, cursor: 'third' } }]
+    ]);
+  });
+
+  test('rejects a repeated cursor instead of returning partial history', async () => {
+    const next = '?cursor=second';
+    client.client.get = jest.fn()
+      .mockResolvedValueOnce({ data: { results: [{ number: 3 }], _links: { next } } })
+      .mockResolvedValueOnce({ data: { results: [{ number: 2 }], _links: { next } } });
+
+    await expect(client.listVersions('123')).rejects.toMatchObject({
+      code: 'CONFLUENCE_INCOMPLETE_VERSION_HISTORY',
+      message: expect.stringContaining('repeated a continuation cursor')
+    });
   });
 });

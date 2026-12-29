@@ -43,6 +43,10 @@ const removeDirRecursive = (dir) => {
 
 describe('ConfluenceClient', () => {
   let client;
+
+  function useDataCenterClient() {
+    client = new ConfluenceClient({ domain: 'server.example.invalid', token: 'test-token' });
+  }
   
   beforeEach(() => {
     client = new ConfluenceClient({
@@ -2742,7 +2746,9 @@ describe('ConfluenceClient', () => {
     });
   });
 
-  describe('listVersions', () => {
+  describe('Data Center listVersions', () => {
+    beforeEach(useDataCenterClient);
+
     test('returns versions sorted ascending with author + message', async () => {
       const mock = new MockAdapter(client.client);
       mock.onGet('/content/123/version').reply(200, {
@@ -2832,6 +2838,8 @@ describe('ConfluenceClient', () => {
   });
 
   describe('purgeNonCurrentVersions', () => {
+    beforeEach(useDataCenterClient);
+
     test('keeps the highest version and deletes the rest in descending order', async () => {
       const mock = new MockAdapter(client.client);
       mock.onGet('/content/123/version').reply(200, {
@@ -2916,7 +2924,9 @@ describe('ConfluenceClient', () => {
     });
   });
 
-  describe('listVersions edge cases', () => {
+  describe('Data Center listVersions edge cases', () => {
+    beforeEach(useDataCenterClient);
+
     test('returns empty array when API returns no results', async () => {
       const mock = new MockAdapter(client.client);
       mock.onGet('/content/123/version').reply(200, { results: [] });
